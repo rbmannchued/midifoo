@@ -2,6 +2,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>  // For memcpy
+#include "FreeRTOS.h"
+#include "task.h"
 
 #if defined(SSD1306_USE_I2C)
 

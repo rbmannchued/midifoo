@@ -135,9 +135,16 @@ void display_service_showTunerInfo(int noteDiff, const char *noteName, int octav
     ssd1306_SetCursor(8, 10);
     ssd1306_WriteString(buf, Font_16x26, White);
 
-    snprintf(buf, sizeof(buf), "%+d¢", noteDiff);
-    ssd1306_SetCursor(90, 10);
-    ssd1306_WriteString(buf, Font_11x18, White);
+    // in-tune indicator: filled circle with a check mark when within +-5 cents
+    if (noteDiff >= -5 && noteDiff <= 5) {
+        const int cx = 105;
+        const int cy = 23;
+        ssd1306_FillCircle(cx, cy, 13, White);
+        for (int t = 0; t < 2; t++) { // 2px thick check mark
+            ssd1306_Line(cx - 7, cy + t, cx - 2, cy + 5 + t, Black);
+            ssd1306_Line(cx - 2, cy + 5 + t, cx + 7, cy - 5 + t, Black);
+        }
+    }
 
     const int centerX = 64;
     const int barTop = 50;

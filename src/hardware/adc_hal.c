@@ -3,6 +3,7 @@
 #include <libopencm3/stm32/rcc.h>
 #include <libopencm3/stm32/gpio.h>
 #include <libopencm3/stm32/adc.h>
+#include <libopencm3/cm3/nvic.h>
 
 static const adc_hal_config_t *adc_cfg_ptr = NULL;
 
@@ -28,7 +29,7 @@ void adc_hal_init(const adc_hal_config_t *cfg) {
     adc_set_clk_prescale(ADC_CCR_ADCPRE_BY8);
     adc_set_resolution(cfg->adc, ADC_CR1_RES_12BIT);
     adc_set_single_conversion_mode(cfg->adc); 
-    adc_set_regular_sequence(cfg->adc, 1, &cfg->channel);
+    adc_set_regular_sequence(cfg->adc, 1, (uint8_t *)cfg->channel);
     adc_set_sample_time(ADC1, ADC_CHANNEL7, ADC_SMPR_SMP_144CYC);
 
     if (cfg->irq != 0) {

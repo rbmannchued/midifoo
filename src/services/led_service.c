@@ -6,7 +6,7 @@ static uint8_t current_bank = 0;
 static bool tuner_mode = false;
 
 void led_service_init(void) {
-    hc595_hal_init();
+    hc595_init();
     /* Start all leds off */
     hc595_write_byte(0b00000000);
     

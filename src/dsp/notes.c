@@ -1,4 +1,5 @@
 #include "notes.h"
+#include <math.h>
 
 const char *noteNames[] = {"A","A#","B","C","C#","D","D#","E","F","F#","G","G#"};
 
