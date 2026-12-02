@@ -60,6 +60,34 @@ int find_peak_index(float32_t *spectrum, int len, float *out_max) {
 float index_to_frequency(int index, float sample_rate, int frame_len) {
     return index * sample_rate / frame_len;
 }
+
+/* Interpolação parabólica do pico: ajusta uma parábola em (k-1, k, k+1) e
+ * devolve o deslocamento fracionário do vértice em relação a k, em [-0.5, 0.5].
+ * Usa log da magnitude: com janela Hanning o lóbulo principal é ~gaussiano,
+ * então a parábola em log é bem mais precisa que em magnitude linear. */
+float parabolic_peak_offset(const float32_t *spectrum, int k, int len) {
+    if (k <= 0 || k >= len - 1) return 0.0f;
+    const float EPS = 1e-12f;
+    float a = logf(spectrum[k - 1] + EPS);
+    float b = logf(spectrum[k] + EPS);
+    float c = logf(spectrum[k + 1] + EPS);
+    float denom = a - 2.0f * b + c;
+    if (denom >= 0.0f) return 0.0f; // não é máximo local
+    float delta = 0.5f * (a - c) / denom;
+    if (delta > 0.5f) delta = 0.5f;
+    if (delta < -0.5f) delta = -0.5f;
+    return delta;
+}
+
+/* Bin fracionário do pico mais próximo de approx_bin (procura máximo local em +- bin). */
+float refine_peak_bin(const float32_t *spectrum, float approx_bin, int len) {
+    int k = (int)(approx_bin + 0.5f);
+    if (k < 1) k = 1;
+    if (k > len - 2) k = len - 2;
+    if (spectrum[k - 1] > spectrum[k] && spectrum[k - 1] >= spectrum[k + 1]) k--;
+    else if (spectrum[k + 1] > spectrum[k]) k++;
+    return (float)k + parabolic_peak_offset(spectrum, k, len);
+}
 void apply_hps_adaptive(float *magnitude_fft, float *hps_result, int hps_len,
                         float sample_rate, int frame_len) {
     const float EPS = 1e-9f;
@@ -145,21 +173,21 @@ float dsp_process(volatile uint16_t *buffer) {
     }
 
 
-    float freq = index_to_frequency(max_index, SAMPLE_RATE, FRAME_LEN);
-
-
-    float fundamental = freq;
-    float half_freq = freq * 0.5f;
-    float third_freq = freq / 3.0f;
-    float half_bin = half_freq * FRAME_LEN / SAMPLE_RATE;
-    float third_bin = third_freq * FRAME_LEN / SAMPLE_RATE;
+    const float bin_hz = SAMPLE_RATE / FRAME_LEN;
+    float peak_bin = (float)max_index + parabolic_peak_offset(filtered_signal, max_index, n);
+    float fundamental = peak_bin * bin_hz;
+    // decisão de oitava usa o bin inteiro (como antes); a interpolação só refina o valor
+    float half_bin = max_index * 0.5f;
+    float third_bin = max_index / 3.0f;
 
     //verifies octave bins — check third (freq/3) before half (freq/2) to prefer
     // the lower fundamental (e.g. A2 at 110Hz detected via E4 at 330Hz, not E3 at 165Hz)
+    // o fundamental corrigido é re-interpolado no seu próprio pico (mais preciso
+    // que dividir a frequência do harmônico, que divide também o erro do pico)
     if (third_bin > 5 && filtered_signal[(int)third_bin] > 0.3f * dsp_last_peak) {
-	fundamental = third_freq;
+	fundamental = refine_peak_bin(filtered_signal, peak_bin / 3.0f, n) * bin_hz;
     } else if (half_bin > 5 && filtered_signal[(int)half_bin] > 0.4f * dsp_last_peak) {
-	fundamental = half_freq;
+	fundamental = refine_peak_bin(filtered_signal, peak_bin * 0.5f, n) * bin_hz;
     }
 
     return fundamental;
